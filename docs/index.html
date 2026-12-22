@@ -87,6 +87,14 @@
           <span>Hugging Face Models</span>
           <span class="badge-tag">safetensors</span>
         </a>
+
+        <!-- Blog Post Link -->
+        <a href="blog/frontier-guided-dagger.html" class="action-btn btn-blog">
+          <svg viewBox="0 0 24 24">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10H7v-2h10v2zm0-4H7V7h10v2zm-4 8H7v-2h6v2z"/>
+          </svg>
+          <span>Blog Post</span>
+        </a>
       </div>
 
       <!-- Quick Metrics Strip -->
@@ -494,8 +502,34 @@ action_chunk = infer.predict_chunk(
     </div>
   </section>
 
+  <!-- Blog Section -->
+  <section class="section" id="blog">
+    <div class="container">
+      <h2 class="section-title">Blog</h2>
+      <p style="margin-top: 12px; color: var(--text-muted); font-size: 1.05rem;">
+        Technical write-ups and post-training notes from the Parvulus team.
+      </p>
+
+      <a href="blog/frontier-guided-dagger.html" class="blog-card">
+        <div class="blog-card-meta">
+          <span class="blog-pill">Post-Training</span>
+          <span>Abdullah Ali Sivas</span>
+          <span>&bull;</span>
+          <time datetime="2026-12-08">Dec 8, 2026</time>
+          <span>&bull;</span>
+          <span>14 min read</span>
+        </div>
+        <h3 class="blog-card-title">Frontier Guided DAgger, TOWER Benchmark and Parvulus-Post</h3>
+        <p class="blog-card-excerpt">
+          How our team pushed 10M-scale Parvulus to 98.9%/95.0% (once/at-end) SR on LIBERO-40 using Frontier Guided DAgger&mdash;covering multimodal policy basics, a reproducible zero-human-demo TOWER Benchmark experiment, and the lessons from post-training Parvulus-Post.
+        </p>
+        <span class="blog-card-cta">Read full post &rarr;</span>
+      </a>
+    </div>
+  </section>
+
   <!-- Citation Section -->
-  <section class="section" id="citation">
+  <section class="section section-alt" id="citation">
     <div class="container">
       <h2 class="section-title">Citation</h2>
       <p style="margin-top: 12px; color: var(--text-muted); font-size: 1.05rem;">

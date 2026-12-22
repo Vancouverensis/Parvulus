@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Frontier Guided DAgger, TOWER Benchmark and Parvulus-Post | Parvulus</title>
+  <meta name="description" content="How our team pushed the 10M-scale World Action Model Parvulus to 98.9%/95.0% (once/at-end) success rate on LIBERO-40 using Frontier Guided DAgger, plus a reproducible TOWER Benchmark example.">
+  <meta property="og:title" content="Frontier Guided DAgger, TOWER Benchmark and Parvulus-Post">
+  <meta property="og:description" content="Post-training Parvulus (10M WAM) to 98.9%/95.0% SR on LIBERO-40 with Frontier Guided DAgger, and a reproducible TOWER Benchmark experiment.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://aasivas.github.io/Parvulus/blog/frontier-guided-dagger.html">
+  <meta property="og:image" content="https://aasivas.github.io/Parvulus/static/images/blog/frontier-guided-dagger/tower_dagger_progress.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://aasivas.github.io/Parvulus/blog/frontier-guided-dagger.html">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../static/css/styles.css">
+</head>
+<body>
+
+  <!-- Top Navigation -->
+  <nav class="blog-nav" aria-label="Site navigation">
+    <div class="container blog-nav-inner">
+      <a href="../index.html" class="blog-back-link">
+        &larr; Parvulus Project Page
+      </a>
+      <div class="blog-nav-links">
+        <a href="https://arxiv.org/html/2611.37870" target="_blank" rel="noopener noreferrer">arXiv</a>
+        <a href="https://github.com/Vancouverensis/Parvulus" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://huggingface.co/aasivas/Parvulus" target="_blank" rel="noopener noreferrer">Hugging Face</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Article Header -->
+  <header class="blog-header">
+    <div class="blog-container">
+      <span class="blog-pill">Blog Post</span>
+      <h1 class="blog-title">Frontier Guided DAgger, TOWER Benchmark and Parvulus-Post</h1>
+      <div class="blog-meta">
+        <span>By <a href="https://orcid.org/0000-0002-5263-1889" target="_blank" rel="noopener noreferrer">Abdullah Ali Sivas</a></span>
+        <span>&bull;</span>
+        <time datetime="2026-12-08">Published Dec 8, 2026</time>
+        <span>&bull;</span>
+        <span>14 min read</span>
+        <span>&bull;</span>
+        <a href="https://www.linkedin.com/pulse/frontier-guided-dagger-tower-benchmark-parvulus-post-sivas-bemfc/" target="_blank" rel="noopener noreferrer">Originally posted on LinkedIn</a>
+      </div>
+
+      <div class="blog-toc" aria-label="Table of contents">
+        <div class="blog-toc-title">Contents</div>
+        <ul>
+          <li><a href="#introduction">1. Introduction</a></li>
+          <li><a href="#tower-benchmark">2. Easiest Task on TOWER Benchmark, or Try This at Home</a></li>
+          <li><a href="#parvulus-post">3. Frontier Guided DAgger for Parvulus Post-Training</a></li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <!-- Article Content -->
+  <main class="blog-container">
+    <article class="blog-article">
+        <p>My team has pushed our 10M-scale WAM Parvulus to 98.9%/95.0% (once/at-end) SR on LIBERO-40. This is a post about our post-training algorithm. Our pretraining strategy is available at <a href="https://aasivas.github.io/Parvulus/" target="_blank" rel="noopener noreferrer">https://aasivas.github.io/Parvulus/</a>, everything you need for it is open weight/source. Cite us if you find our work useful. Keep reading for details.</p>
+
+        <p>Frontier Guided DAgger is an algorithm enabled by developments in robot control, particularly code-as-policy, and capacity improvements in frontier LLMs. It is particularly powerful when the LLM has access to privileged information about the environment. For example, an accurate real-to-sim clone or the exact simulation code for simulation-only training. Unfortunately, getting privileged information in the real physical world we live in is not trivial —it is a challenging sensing problem— and it will be out of scope for this article.</p>
+
+        <p>Frontier Guided DAgger was an idea our team had a while ago, right after Astra showed significant promise in direct robot control, but we only recently got it working. The overall idea is similar to DAgger, Teacher/Expert/Human Guided DAgger, or any of the other flavours of DAgger-like algorithms. We will go over basics quickly first, then give a tangible example that you can try at home and replicate results reliably, and finally, how we did it for Parvulus-Post. One small issue. Parvulus-Post is not reliably reproducible yet, we will keep working on it to polish it. But if you attempt that, your mileage may vary. I bet you will still get good results, you just may not be able to push Parvulus to Parvulus-Post levels from this description alone. I apologize for that ahead of time.</p>
+
+        <p>I hope you get something useful out of my explanation.</p>
+
+        <h2 id="introduction">Introduction</h2>
+
+        <p>There is an animation I regularly see on "Robotics-gram", if not this then a variation of it:</p>
+
+        <figure class="blog-figure">
+          <img src="../static/images/blog/frontier-guided-dagger/l2_loss_bimodal.png" alt="L2 loss tries to fit a single Gaussian distribution while the data has two modes, leading to dangerous behaviour." loading="lazy">
+          <figcaption>L2 loss tries to fit a single Gaussian distribution while the data has two modes, leading to dangerous behaviour.</figcaption>
+        </figure>
+
+        <p>It basically says training data, e.g. behavioural trajectories, for physical AI tend to be multimodal (bimodal, with two modes, in the animation) and L2 loss is not a good loss choice for it. The reason is intuitively simple, under L2 behavioural cloning loss, the optimal trajectory is a wide Gaussian with a peak in the middle. Combined with the animation, this revelation puts fear in our hearts: behavioural cloning from multimodal data under L2 loss drives the policy to undesirable behaviours (driving into the truck at worst, or being stuck behind it at best).</p>
+
+        <figure class="blog-figure">
+          <img src="../static/images/blog/frontier-guided-dagger/mixture_of_gaussians.png" alt="Mixture-of-Gaussians can help fitting multimodal distributions whenever the number of modes is predictable." loading="lazy">
+          <figcaption>Mixture-of-Gaussians can help fitting multimodal distributions whenever the number of modes is predictable.</figcaption>
+        </figure>
+
+        <p>The animation generally goes on to explain mixture-of-Gaussians as a solution next. If there are finitely and predictably many modes in the behavioural distribution, we can add a router vector R and write L2 behavioural loss as R_i err_i where i = argmax_j R_j. The consequence is that the router vector learns to split the modalities between different parts of the model; mixture-of-experts is a similar idea. The shortcoming of this approach, if you missed the hint, is that there needs to be a predictable number of distinct modes. Unfortunately, robot control data is not generally like that.</p>
+
+        <figure class="blog-figure">
+          <img src="../static/images/blog/frontier-guided-dagger/diffusion_denoising.png" alt="Diffusion models start from a noisy trajectory and try to iteratively reduce the noise. It can fit any number of modes as long as the initial random distribution has enough entropy." loading="lazy">
+          <figcaption>Diffusion models start from a noisy trajectory and try to iteratively reduce the noise. It can fit any number of modes as long as the initial random distribution has enough entropy.</figcaption>
+        </figure>
+
+        <p>This brings us to Diffusion and Flow Matching models. When properly trained, these models map initial noise to a clean action through a continuous denoising process. Since the initial distribution is also "rich" (for some meaning of the word), it can cover any plurality of modes in the training data. If you started to hear about these models lately and are wondering what all the buzz is about, this is the big reason. If you are directly planning actions as opposed to code-as-policy, this is the way to go until somebody comes up with a better idea.</p>
+
+        <p>Honourable mention is autoregressive action models. They can also handle multimodality in the data very well. The catch is that tokenizing actions and coming up with a dictionary is a big challenge to solve. Autoregressive generation also has a lock-in problem: early tokens do not attend to later tokens. Any error in the early tokens destroys the quality of the whole action chunk. The parallel decoding feature of diffusion/flow matching models addresses this natively.</p>
+
+        <p>Our preferred flavour is Flow Matching. We like deterministic decoding: same initial noise always maps to the same clean action unlike Diffusion models. But it is a preference. Frontier Guided DAgger does not care about it. It would work for mixture-of-Gaussians and autoregressive models too.</p>
+
+        <p>DAgger is a post-training method, e.g. it starts from an already trained model and tries to make it better. Lately, though, those lines are blurring. Previously, we would see literature calling behavioural cloning pretraining and everything else post-training. Recently, we see a strong shift towards continuous training, where the only post-training methods are RL and SFT for task-specific fine-tuning. So DAgger is more of a pretraining or mid-training method now.</p>
+
+        <p>Depending on the flavour, implementation details of DAgger change. Still, the main idea is the same: have an "expert" that watches the model and intervenes either right before or right after a failure. The model is then trained on the intervention (supervised loss). The "expert" returns control to the model as soon as possible, because we do not want to cause a significant policy shift in the model. That destabilizes the training. Since the model learns from interventions, DAgger—when done correctly—tends to make the student model robust.</p>
+
+        <p>DAgger comes with its own set of research questions too. Multi-Teacher DAgger starts with training high SR task-specific expert models. Afterwards, we can compare the trajectories that student and teacher are generating. When they start to diverge or if the student puts the environment in a state that the teacher cannot successfully complete the task from, we roll back and let the teacher intervene. This approach teaches avoiding bad situations, but doesn't teach how to recover from failures. Human Guided DAgger is a similar approach. A human watches the policy execute a task. Since a human is a cool thing, rather smart and a natural general intelligence, they can follow whatever directions they are given rather reliably and with little training. Most of the time, instructions need to be ethical and not illegal, someone also has to pay them, and this limits the scalability of the approach. However, a teleoperating human can both allow a policy to get closer to catastrophic failures instead of premature interventions and also intervene after simple failures to teach failure recovery behaviour. Human Guided DAgger is the prevailing pre/mid-training method for any company that deploys in a warehouse/factory/actual value-added work environment. Human+Policy, maybe unsurprisingly, has 100% SR which means they do not slow down production.</p>
+
+        <p>Frontier Guided DAgger is exactly Human Guided DAgger in shape, except that interventions are done by frontier models. This brings a lot of implementation challenges. I am guessing that there are a lot of research groups working on this topic, and there will be some breakthroughs in the next 2-6 months. Once we overcome those implementation challenges, we will be able to get the benefits of Human Guided DAgger at scale. Hopefully.</p>
+
+        <h2 id="tower-benchmark">Easiest Task on TOWER Benchmark, or Try This at Home</h2>
+
+        <p>There were a lot of challenges hosted at CoRL 2026. The conference organizers asked workshop committees to make their workshops more like workshops and less like extensions of the main conference. The most popular choice for interactivity was challenges. The TOWER challenge/benchmark asks whether you can train/find a policy using Real2Sim2Real. Organizers provided demonstrations and assets (not sim-ready) so that challengers can build a Real2Sim clone (I know it is confusing, but Real = Official Sim Environment, Sim = Challenger Created Sim Environment) to train their policies. As it turns out, once you have a good clone, Astra can 100% the challenge. I think it could be done better—for example, stricter per-round inference time limits, minimum action chunk size limits, and shorter wall-clock time limits per task (not simulated, real time). But this was not a TOWER Challenge-only problem; all challenges at CoRL were dominated by frontier models running code-as-policy.</p>
+
+        <p>This made a strong impression on me. Basically, data is not a problem anymore. We have been using coding models to write code on our behalf. We can now use them to write code to generate good robot control data. If inference costs get cheaper and world politics do not get in the way of progress, we are probably at the Renaissance of physical AI. There will always be some limitations, like fine manipulation where frontier models are struggling even with privileged access to world state. But as long as Google DeepMind does not run out of money, there will be at least one group working on it.</p>
+
+        <p>Let's move on to what you can do with it. The TOWER benchmark gives fine-grained progress indicators and scores, which you can use to guide your intervention schedule. Through privileged access to world state, code-as-policy can also generate a behavioural envelope. As long as the learned policy remains within that envelope, the frontier model doesn't intervene. We intervene as little as possible, one 1.6 second chunk at a time, and return control to the learned policy immediately. If the learned policy moves out of the behavioural envelope again, we intervene again. But we keep our interventions minimal. The benefit of using a frontier model is that it can decide whether it should intervene before or after failure. Though in the case of the TOWER benchmark, it generally chooses "before" since most failures tend to be catastrophic.</p>
+
+        <p>To keep this reproducible on a modest setup (we ran everything on 4 low-end enterprise GPUs), we picked task2-2 (cross-transfer-2) from TOWER, which asks both 7-DoF arms to transfer two blocks across pedestals in sequence. We evaluate on the 25 (0, 1) arm-order scenes under the unmodified official simulator and bench-2026.11 scorer (TSR, GSR, PSR, LHPR, ODR). We used zero human demonstrations. Even though TOWER provides a 50-demo set, the point here is to show that Frontier Guided DAgger can bootstrap a capable visuomotor policy autonomously from scratch using far fewer than 25 distinct training environments. You can do this yourself easily, it takes about 1-1.5 days of autonomous execution when you set it up.</p>
+
+        <p>For the policy, we paired a pretrained Gemma 4 E4B vision tower (with lightweight LoRA adapters on the top layers) with a Flow Matching (x1-CFM) action head predicting 1.6 s joint-space chunks. We co-trained a lightweight action autoencoder alongside it (though flow matching directly in joint space would likely work fine here too). To keep the autoencoder accurate on unseen scenes without latent collapse, we trained it with a roundtrip reconstruction loss (encode an action chunk and decode it back to match the original joints, with stop-gradient into the flow loss) and kinematic workspace augmentation (randomly shifting and bending joint trajectories within safe limits so the codec generalizes across the whole workspace, not just the few seen demos). We also included Parvulus-style training-only auxiliary losses (self-denoising, motion-change map, action-conditioned future frame prediction, and overlapping-chunk consistency, all dropped at inference for zero overhead). On the expert side, the frontier model writes a clean IK trajectory planner from privileged world state to define the behavioural envelope.</p>
+
+        <p>The loop itself is very simple:</p>
+
+        <ol>
+          <li>Start with just N = 2 opposite-corner environments (seeds 0 and 24) to get an initial policy off the ground.</li>
+          <li>Evaluate closed-loop across all 25 scenes.</li>
+          <li>Pick the single worst failing unseen scene, run a DAgger rollout on it using the envelope above (5 mrad arm / 3 mm gripper gate during grasp and place, 12-15 mrad during transit/return), and record dense 0.4 s relabelled frames for training.</li>
+          <li>Resume-train on the growing dataset (N -&gt; N + 1) and repeat.</li>
+        </ol>
+
+        <p>Here is how the autonomous sweep progressed from N = 2 to N = 10 on the official 25-seed audit:</p>
+
+        <figure class="blog-figure">
+          <img src="../static/images/blog/frontier-guided-dagger/tower_dagger_progress.png" alt="Progress of Frontier Guided DAgger across steps" loading="lazy">
+          <figcaption>Progress of Frontier Guided DAgger across steps</figcaption>
+        </figure>
+
+        <p>Even though we end up with 10 full demos in the dataset, the actual expert interventions only add up to about 7 demos long (~68% of the chunks across the 10 episodes, dropping to 42% on the final seed); the rest is filled in by the student model itself. Because our x1-CFM policy is nearly deterministic across initial noise samples (&lt; 0.01 mrad spread), just re-running the frozen scenes unchanged wouldn't give us a more granular signal. So we evaluated each of the 25 scenes 5 times (125 rollouts total): 1 nominal run plus 4 perturbed runs with random initial arm poses sampled from TOWER's q_init distribution, mild camera and encoder sensor noise, and fresh flow noise. Across all 125 rollouts, this N = 10 policy held 88.0% overall TSR (110/125), 80.0% unseen TSR (60/75), 100.0% grasp success (250/250), and 0.000 object drop rate (0/498).</p>
+
+        <p>One interesting thing stood out when we looked back at the 10 seeds Frontier DAgger picked. Without any oracle knowledge of block poses, it found 8 of the 12 global 6-DoF workspace boundaries on its own. Still, its choices were not optimal: two of its picks (seeds 6 and 38) were close to already-seen block poses and mainly failed due to unusual random q_init starting angles at t = 0, leaving two true geometric corners (seeds 12 and 32) uncovered. That is fine in practice since we don't have a perfect oracle up front, but we wanted to test our retroactive prediction. We branched cleanly from the N = 7 checkpoint (zero exposure to seeds 6 or 38) and swapped those two slots for seeds 32 and 12. With the exact same N = 10 budget and training steps, the swapped set jumped to 96.0% nominal All-25 TSR (24/25) and 93.3% unseen (14/15). Across the same 125-episode perturbed evaluation, it reached 96.8% overall TSR (121/125), 94.7% unseen TSR (71/75, +14.7 pts), 99.2% GSR, 98.6% LHPR, and 0.002 ODR (1/497 drop), including a 25/25 (100%) perturbed sweep on one trial. Even at N = 9, it was already matching the original N = 10 model.</p>
+
+        <p>Overall, at least for a clean simulation task like this, autonomous Frontier Guided DAgger works out of the box with zero human demos, and smarter frontier selection (or better q_init augmentation during training) pushes unseen generalization close to 95% at N &lt;&lt; 25.</p>
+
+        <h2 id="parvulus-post">Frontier Guided DAgger for Parvulus Post-Training</h2>
+
+        <p>Now that you have a simple tangible example you can try yourself and validate the results, we will get into less reproducible/more experimental work. For post-training Parvulus, we also used Frontier Guided DAgger. This time, though, my ambitions were larger than the frontier model's capability and our team had to assist the frontier model and steer it. This is unlike the (hopefully) completely autonomous experience you had with the try-at-home experiment above.</p>
+
+        <p>The first limitation we put on the frontier model was to prevent privileged access to world state. It could only trigger an intervention by looking at the camera, or indirectly through heuristics we have written. A particularly useful heuristic we found is a flavour of Monte Carlo Tree Search. It works by running the trained policy N=10 times starting from the same world state, checking its success rate, and going down the tree using beam search until the success rate falls below a threshold. We give the observations up to and including the frame where the threshold was triggered to the frontier model, then the model chooses when to intervene. Since it doesn't have privileged access to the simulation environment, it can only use the functions we defined: rewind, forward, policy_step, frontier_step. The frontier model, unsurprisingly, quickly figured out that we were using LIBERO-40, prepared an environment for it and planned its actions in the "clone". That said, it was bad at figuring out which seed we used, especially when it intervened at intermediate states. This limited its capability for "cheating" by privileged access. Even so, it made good use of proprioception data to figure out arm pose, whether an item was gripped, and to plan a path to the target. A weakness of LIBERO is that the final target position does not change between seeds and most tasks have stable equilibria at success. For catastrophic failures where a target object is perturbed, it tried to observation-match the clone world state with the observed world state. Since it can plan full trajectories and check whether the plan succeeded in both simulation and observation, it has a reliable signal to validate its guesses.</p>
+
+        <p>The second limitation we put on the frontier model was no direct access to Parvulus. It could add data and trigger training, but we didn't want the frontier model to modify Parvulus auxiliary losses or model architecture. It had many suggestions in that direction, including using pretrained vision encoders like Wan, FLUX, etc. It blamed the lack of progress in Frontier Guided DAgger on the pretraining of Parvulus, its architecture, etc. regularly. While this is a valid criticism, it didn't sit well with us and our principles. Furthermore, it went against what we wanted to demonstrate. Even when we clarified the direction it should take through prompting, we found that it kept going back to suggesting changes out of scope. Since we used API calls and could manage the context directly, we explicitly deleted any such suggestions. This prevented the frontier model from giving up by saying "it pushed Parvulus as far as it could, but cannot push it any further because Parvulus is deficient". The frontier model was wrong since at the end it was able to push the success rate from ~91% to ~99%, compared to the ~94% SR it claimed was the ceiling. Also, since it did not have direct access to the model, it couldn't check whether the path it planned was within the possible action space of the model. With the TOWER example above, everything the frontier model generates is in distribution since everything will be generated by the same script. With Parvulus post-training, frontier models often generated accelerations, gripper closing speeds, and out-of-distribution proprioception states which destabilized training. There were several DAgger rounds where the model collapsed and we had to backtrack and retry.</p>
+
+        <p>While the overall Frontier Guided DAgger algorithm is the same across TOWER and Parvulus-Post, the implementation differences make the former fully autonomous and the latter not as much. Either way, the data we have created during DAgger is useful and it will eventually lead to data flywheels. It can be put back into the pretraining corpus (as we did in the TOWER experiment) to train a more capable model. It reduces the human effort in data creation, interventions are local instead of whole trajectories, and it allows us to train robust and capable models. We can cover more of the possible world states autonomously, making failure detection and recovery scalable. Our team is looking for a way to make Frontier Guided DAgger reliably autonomous and reproducible, and to extend it to real-world pre/mid-training. Some of this will probably come for free; as models get better, we will get better autonomy and reproducibility. Some of this will still require significant work from us.</p>
+
+      <div class="blog-footer-cta">
+        <strong>Explore Parvulus:</strong> Read the <a href="../index.html">project overview &amp; benchmark tables</a>, check out the open-source <a href="https://github.com/Vancouverensis/Parvulus" target="_blank" rel="noopener noreferrer">GitHub repository</a>, download pretrained weights on <a href="https://huggingface.co/aasivas/Parvulus" target="_blank" rel="noopener noreferrer">Hugging Face</a>, or cite the <a href="../index.html#citation">Parvulus paper</a>.
+      </div>
+    </article>
+  </main>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <p>
+        <strong>Parvulus</strong> &bull; Released under the Apache 2.0 License.
+      </p>
+      <p style="margin-top: 6px;">
+        <a href="../index.html">Project Home</a> &bull;
+        <a href="https://github.com/Vancouverensis/Parvulus" target="_blank" rel="noopener noreferrer">GitHub</a> &bull;
+        <a href="https://huggingface.co/aasivas/Parvulus" target="_blank" rel="noopener noreferrer">Hugging Face</a>
+      </p>
+    </div>
+  </footer>
+
+</body>
+</html>
