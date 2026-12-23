@@ -2,7 +2,8 @@
 
 [![CoRL 2026 Workshop](https://img.shields.io/badge/CoRL%202026-TAG%20Workshop-darkblue.svg)](https://actiongapworkshop.github.io/)
 [![OpenReview Paper](https://img.shields.io/badge/OpenReview-Paper-darkred.svg)](https://openreview.net/forum?id=VcS0dE1Aoz)
-[![Project Page](https://img.shields.io/badge/Project-Webpage-blue.svg)](https://aasivas.github.io/Parvulus/)
+[![Project Page](https://img.shields.io/badge/Project-Webpage-blue.svg)](https://vancouverensis.github.io/Parvulus/)
+[![Blog Post](https://img.shields.io/badge/Blog-Parvulus--Post%20(Frontier%20Guided%20DAgger)-orange.svg)](https://vancouverensis.github.io/Parvulus/blog/frontier-guided-dagger.html)
 [![Python 3.10](https://img.shields.io/badge/Python-3.10-green.svg)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
@@ -16,6 +17,7 @@ Official PyTorch implementation and reproduction codebase for **Parvulus**, a co
 - Regularized during training by three auxiliary decoders (video flow $\mathcal{L}_{\text{video}}$, denoising self-reconstruction $\mathcal{L}_{\text{self}}$, and motion change $\mathcal{L}_{\text{change}}$) that detach at test time with **0 FLOP overhead**.
 - Up to 8-step open-loop action chunking (`replan_stride=8`) with KV-cached cross-attention.
 - Reaches **90.5% overall success** (362/400) on standard LIBERO-40 ($N=400$ trials), training 100% from scratch without pretraining.
+- **Post-training update (Parvulus-Post):** Pushed to **98.9% / 95.0%** (once/at-end) SR on LIBERO-40 using Frontier Guided DAgger — read [*Frontier Guided DAgger, TOWER Benchmark and Parvulus-Post*](https://vancouverensis.github.io/Parvulus/blog/frontier-guided-dagger.html).
 
 ---
 
@@ -30,7 +32,7 @@ Official PyTorch implementation and reproduction codebase for **Parvulus**, a co
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/aasivas/Parvulus.git
+git clone https://github.com/Vancouverensis/Parvulus.git
 cd Parvulus
 
 # 2. Create conda environment
